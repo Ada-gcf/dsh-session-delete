@@ -25,10 +25,12 @@ window.__ModuleLoader__.load({
           title: 'Delete this session?',
           body: (name) => `“${name}” and its local log and cache on this computer will be removed permanently. This cannot be undone.`,
           hint: 'Note: if your DSH data folder sits inside the app install directory, updating the app can wipe it too. Back up important sessions first.',
+          orphan: 'Also remove leftover caches of already-deleted sessions (existing sessions are kept)',
           cancel: 'Cancel',
           confirm: 'Delete',
           deleting: 'Deleting…',
           done: (name) => `Deleted “${name}”`,
+          doneOrphans: (name, count) => `Deleted “${name}” and cleaned up ${count} leftover cache file(s)`,
           queued: (name) => `“${name}” is open in this app; it will be deleted automatically the next time the app starts.`,
           failed: 'Could not delete the session',
         }
@@ -38,10 +40,12 @@ window.__ModuleLoader__.load({
         title: '删除这个会话？',
         body: (name) => `「${name}」以及它在这台电脑上的会话日志、缓存都会被永久删除，无法恢复。若该会话正开着，删除会在下次启动应用时完成。`,
         hint: '提醒：如果你把数据目录放在应用安装目录里，升级应用时可能连数据一起被清空。重要会话建议先备份 sessions 目录。',
+        orphan: '同时清理其他已删除会话遗留的缓存（不影响现有会话）',
         cancel: '取消',
         confirm: '删除',
         deleting: '正在删除…',
         done: (name) => `已删除「${name}」`,
+        doneOrphans: (name, count) => `已删除「${name}」，并清理了 ${count} 个残留缓存`,
         queued: (name) => `「${name}」正在使用中，已加入删除队列；下次启动应用时会自动清除它的数据。`,
         failed: '删除会话失败',
       }
@@ -84,7 +88,11 @@ window.__ModuleLoader__.load({
       },
       title: { font: '600 15px/1.4 inherit', marginBottom: 8 },
       body: { color: 'var(--dsw-alias-text-secondary, rgba(235, 235, 235, 0.78))', marginBottom: 10 },
-      hint: { color: 'var(--dsw-alias-text-tertiary, rgba(235, 235, 235, 0.55))', fontSize: 12, marginBottom: 14 },
+      hint: { color: 'var(--dsw-alias-text-tertiary, rgba(235, 235, 235, 0.55))', fontSize: 12, marginBottom: 10 },
+      check: {
+        display: 'flex', alignItems: 'flex-start', gap: 6, cursor: 'pointer',
+        color: 'var(--dsw-alias-text-secondary, rgba(235, 235, 235, 0.78))', fontSize: 12, marginBottom: 14,
+      },
       error: { color: '#ff8585', marginBottom: 12, whiteSpace: 'pre-wrap' },
       actions: { display: 'flex', justifyContent: 'flex-end', gap: 8 },
       button: {
@@ -129,6 +137,16 @@ window.__ModuleLoader__.load({
       h('div', { id: TITLE_ID, style: styles.title }, text.title),
       h('div', { style: styles.body }, text.body(state.displayTitle || state.sessionId)),
       h('div', { style: styles.hint }, text.hint),
+      h('label', { style: styles.check },
+        h('input', {
+          type: 'checkbox',
+          checked: state.orphan === true,
+          disabled,
+          onChange: (event) => {
+            if (!disabled) publish({ ...state, orphan: event.target.checked })
+          },
+        }),
+        h('span', null, text.orphan)),
       state.error ? h('div', { style: styles.error }, state.error) : null,
       h('div', { style: styles.actions },
         h('button', {
@@ -159,6 +177,7 @@ window.__ModuleLoader__.load({
         displayTitle: target.displayTitle,
         busy: false,
         error: undefined,
+        orphan: false,
       })
     }
 
@@ -169,7 +188,10 @@ window.__ModuleLoader__.load({
       publish({ ...state, busy: true, error: undefined })
       let result
       try {
-        result = await state.ctx.connection.rpc.call(CHANNEL, ENDPOINT, { sessionId: state.sessionId })
+        result = await state.ctx.connection.rpc.call(CHANNEL, ENDPOINT, {
+          sessionId: state.sessionId,
+          cleanOrphanCache: state.orphan === true,
+        })
       } catch (error) {
         publish({ ...state, busy: false, error: error instanceof Error ? error.message : String(error) })
         return
@@ -179,9 +201,11 @@ window.__ModuleLoader__.load({
         return
       }
       const value = result.value
+      const name = state.displayTitle || state.sessionId
+      const cleaned = typeof value?.cleanedOrphanCaches === 'number' ? value.cleanedOrphanCaches : 0
       publish(null)
       if (value?.queued) {
-        state.ctx.contextMenus.notify(text.queued(state.displayTitle || state.sessionId), true)
+        state.ctx.contextMenus.notify(text.queued(name), true)
         return
       }
       try {
@@ -189,7 +213,7 @@ window.__ModuleLoader__.load({
       } catch {
         // A failed refresh only delays the sidebar update; the data is already gone.
       }
-      state.ctx.contextMenus.notify(text.done(state.displayTitle || state.sessionId), true)
+      state.ctx.contextMenus.notify(cleaned > 0 ? text.doneOrphans(name, cleaned) : text.done(name), true)
     }
 
     /** Trash glyph used by the menu row. */

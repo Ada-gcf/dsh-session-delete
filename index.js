@@ -227,6 +227,50 @@ export async function apply(ctx) {
     return { sessionId, removedPaths: removed, removedCache: targets.cache }
   }
 
+  /**
+   * Remove projection-cache files whose session no longer exists anywhere the
+   * Host can see. Live and persisted sessions keep theirs.
+   * @returns the removed cache file names.
+   */
+  async function cleanOrphanCaches() {
+    const known = new Set()
+    const persistence = ctx.get('sessionPersistence')
+    if (persistence === undefined) return []
+    try {
+      for (const snapshot of await persistence.list()) {
+        if (typeof snapshot?.header?.id === 'string') known.add(snapshot.header.id)
+      }
+    } catch {
+      return []
+    }
+    const sessions = ctx.get('sessions')
+    if (sessions !== undefined) {
+      try {
+        for (const session of sessions.list()) {
+          if (typeof session?.id === 'string') known.add(session.id)
+        }
+      } catch {
+        // A store without listing only narrows the known set; persisted ids still protect.
+      }
+    }
+    const knownSegments = new Set([...known].map(encodeSegment))
+    let entries = []
+    try {
+      entries = await readdir(cacheRoot)
+    } catch {
+      return []
+    }
+    const removed = []
+    for (const name of entries) {
+      if (!name.endsWith('.json')) continue
+      const segment = name.slice(0, -'.json'.length)
+      if (knownSegments.has(segment)) continue
+      await rm(join(cacheRoot, name), { force: true })
+      removed.push(name)
+    }
+    return removed
+  }
+
   // Complete deletions queued by an earlier run before any Session can be
   // opened again in this process.
   async function sweepPending() {
@@ -254,9 +298,16 @@ export async function apply(ctx) {
     if (typeof sessionId !== 'string' || !ID_PATTERN.test(sessionId)) {
       return failed('session-delete/invalid-id', '会话 id 不合法')
     }
+    const cleanOrphans = payload?.cleanOrphanCache === true
 
     const sessions = ctx.get('sessions')
     const live = sessions?.get?.(sessionId) !== undefined
+    const finish = async (result) => {
+      if (cleanOrphans && result.ok === true && typeof result.value === 'object' && result.value !== null) {
+        result.value.cleanedOrphanCaches = (await cleanOrphanCaches()).length
+      }
+      return result
+    }
 
     if (!live) {
       const removed = await removeSessionFiles(sessionId)
@@ -264,7 +315,7 @@ export async function apply(ctx) {
         return failed('session-delete/not-found', '找不到该会话的本机数据，可能已经被删除。', { sessionId })
       }
       ctx.emit('api-session/removed', sessionId)
-      return succeeded(removed)
+      return finish(succeeded(removed))
     }
 
     // A loaded Session may still hold its log open (Windows refuses the
@@ -280,9 +331,9 @@ export async function apply(ctx) {
     await queue(sessionId)
     if (removed !== undefined) {
       ctx.emit('api-session/removed', sessionId)
-      return succeeded({ ...removed, queuedSweep: true })
+      return finish(succeeded({ ...removed, queuedSweep: true }))
     }
-    return succeeded({ sessionId, queued: true, reason: 'in-use' })
+    return finish(succeeded({ sessionId, queued: true, reason: 'in-use' }))
   }
 
   ctx.effect(() => ctx.connection.fetch.register({
