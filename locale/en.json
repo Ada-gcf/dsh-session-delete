@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Delete session",
+    "description": "Adds Delete session to the session menu and removes its local log and cache; open sessions are cleaned up on the next launch.",
+    "detail": "docs/DETAIL.md"
+  }
+}
