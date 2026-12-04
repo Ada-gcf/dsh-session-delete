@@ -7,7 +7,15 @@
 ## 使用提醒
 
 > **先说清楚：DSH 更新后历史对话消失，不是这个插件造成的。**
-> DSH 把会话数据放在它的数据目录（`DSH_HOME`）里。如果安装时没有单独指定这个目录、它正好在应用安装目录内，那么更新或重装 DSH 时整个目录可能被替换，历史对话就没了。想长期保存：把 `DSH_HOME` 指到独立目录（例如 `D:\DSH-data`），并在升级前备份。
+> 桌面版如果没把数据目录固定到独立位置，更新或重装时可能连数据一起被替换。解决办法是显式设置数据目录：
+>
+> - Windows：`Win + R` 输入 `sysdm.cpl` → 高级 → 环境变量 → 用户变量里新建 `DSH_HOME`，值填独立目录（例如 `D:\DSH-data`）；
+>   或者在 PowerShell 里执行：
+>   ```powershell
+>   [Environment]::SetEnvironmentVariable('DSH_HOME', 'D:\DSH-data', 'User')
+>   ```
+> - 把原数据目录里的 `sessions`、`attachments`、`storages`、`profiles` 等复制到新目录，再重启 DSH。
+> - 之后升级/重装 DSH 不会动这个目录；升级前仍建议整目录备份。
 
 - 删除不可恢复，也不进回收站；重要会话请先在 `<DSH_HOME>/sessions` 里备份。
 - 插件按 `DSH_HOME` 定位数据；数据目录被移动或清空后，插件自然也找不到可删的数据。
