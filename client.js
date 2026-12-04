@@ -24,6 +24,7 @@ window.__ModuleLoader__.load({
           menu: 'Delete session…',
           title: 'Delete this session?',
           body: (name) => `“${name}” and its local log and cache on this computer will be removed permanently. This cannot be undone.`,
+          hint: 'Note: if your DSH data folder sits inside the app install directory, updating the app can wipe it too. Back up important sessions first.',
           cancel: 'Cancel',
           confirm: 'Delete',
           deleting: 'Deleting…',
@@ -36,6 +37,7 @@ window.__ModuleLoader__.load({
         menu: '删除会话…',
         title: '删除这个会话？',
         body: (name) => `「${name}」以及它在这台电脑上的会话日志、缓存都会被永久删除，无法恢复。若该会话正开着，删除会在下次启动应用时完成。`,
+        hint: '提醒：如果你把数据目录放在应用安装目录里，升级应用时可能连数据一起被清空。重要会话建议先备份 sessions 目录。',
         cancel: '取消',
         confirm: '删除',
         deleting: '正在删除…',
@@ -81,7 +83,8 @@ window.__ModuleLoader__.load({
         font: '400 13px/1.55 system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif',
       },
       title: { font: '600 15px/1.4 inherit', marginBottom: 8 },
-      body: { color: 'var(--dsw-alias-text-secondary, rgba(235, 235, 235, 0.78))', marginBottom: 14 },
+      body: { color: 'var(--dsw-alias-text-secondary, rgba(235, 235, 235, 0.78))', marginBottom: 10 },
+      hint: { color: 'var(--dsw-alias-text-tertiary, rgba(235, 235, 235, 0.55))', fontSize: 12, marginBottom: 14 },
       error: { color: '#ff8585', marginBottom: 12, whiteSpace: 'pre-wrap' },
       actions: { display: 'flex', justifyContent: 'flex-end', gap: 8 },
       button: {
@@ -125,6 +128,7 @@ window.__ModuleLoader__.load({
       },
       h('div', { id: TITLE_ID, style: styles.title }, text.title),
       h('div', { style: styles.body }, text.body(state.displayTitle || state.sessionId)),
+      h('div', { style: styles.hint }, text.hint),
       state.error ? h('div', { style: styles.error }, state.error) : null,
       h('div', { style: styles.actions },
         h('button', {

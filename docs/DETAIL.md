@@ -4,6 +4,12 @@
 
 删除不可恢复。
 
+## 使用提醒
+
+- 删除不可恢复，也不进回收站；重要会话请先在 `<DSH_HOME>/sessions` 里备份。
+- 插件按 `DSH_HOME` 定位数据。如果你的数据目录位于应用安装目录内，升级或重装 DSH 时可能被一并清空——建议把 `DSH_HOME` 指向独立目录（例如 `D:\DSH-data`）。
+- 正在打开的会话会在下次启动应用时删除，期间先写进 `<DSH_HOME>/session-delete-pending.json`。
+
 ## 删除范围
 
 - 会话日志目录：`<DSH_HOME>/sessions/<项目目录>/<会话 id>/`
