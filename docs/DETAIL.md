@@ -37,6 +37,15 @@ DSH 没有「关闭会话」的操作，打开过的会话会留在宿主内存�
 - DSH 升级/重装丢历史跟插件无关：把 `DSH_HOME` 设到独立目录，升级前备份。
 - 插件有宿主权限、能删文件，只从可信来源安装。
 
+## 实现说明
+
+- 菜单项：客户端插件用 `ctx.contextMenus` 注册到 `session` 目标；确认框挂在 `shell.overlay` 槽位。
+- 删除请求：浏览器调用 `/api/plugin-session-delete` 这个插件自己的已认证路由，由宿主执行删除，不经过会话控制器。
+- 定位数据：`ctx.sessionPersistence.stat(id)` / `list()` 返回的 `location.path` 就是日志真实位置，删它所在的会话目录；服务不可用时才回退 `<DSH_HOME>/sessions` 扫描。
+- 打开中的会话：宿主仍持有文件，先写 `<DSH_HOME>/session-delete-pending.json`，下次启动时在会话加载前清扫。
+- 孤儿缓存：勾选后用 `persistence.list()` + 运行中会话做白名单，只删 `session_projcache` 里找不到会话的 `.json`。
+- 不碰 `attachments/`、会话工作目录和其他会话的数据。
+
 ## 安全设计
 
 - 删除前弹出确认框并显示会话名；

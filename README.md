@@ -42,6 +42,15 @@ DSH 没有「关闭会话」的操作，打开过的会话会留在宿主内存�
 - 插件 → 添加插件，选择本目录；
 - 或在 profile 的 `package.json` 添加 `"@local/dsh-session-delete": "github:Ada-gcf/dsh-session-delete"`，并把 `@local/dsh-session-delete` 加进 `dsh.profile.bundles`。
 
+## 实现说明
+
+- 菜单项：客户端插件用 `ctx.contextMenus` 注册到 `session` 目标；确认框挂在 `shell.overlay` 槽位。
+- 删除请求：浏览器调用 `/api/plugin-session-delete` 这个插件自己的已认证路由，由宿主执行删除，不经过会话控制器。
+- 定位数据：`ctx.sessionPersistence.stat(id)` / `list()` 返回的 `location.path` 就是日志真实位置，删它所在的会话目录；服务不可用时才回退 `<DSH_HOME>/sessions` 扫描。
+- 打开中的会话：宿主仍持有文件，先写 `<DSH_HOME>/session-delete-pending.json`，下次启动时在会话加载前清扫。
+- 孤儿缓存：勾选后用 `persistence.list()` + 运行中会话做白名单，只删 `session_projcache` 里找不到会话的 `.json`。
+- 不碰 `attachments/`、会话工作目录和其他会话的数据。
+
 ## 兼容
 
 面向 DSH `0.2.2-rc.5` 的 Web / Desktop。日志位置通过持久化服务的 `location` 解析；不提供 `location` 的后端回退到默认 JSONL 布局扫描。
