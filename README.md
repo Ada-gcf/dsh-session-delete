@@ -39,8 +39,23 @@ DSH 没有「关闭会话」的操作，打开过的会话会留在宿主内存�
 
 ## 安装
 
-- 插件 → 添加插件，选择本目录；
-- 或在 profile 的 `package.json` 添加 `"@local/dsh-session-delete": "github:Ada-gcf/dsh-session-delete"`，并把 `@local/dsh-session-delete` 加进 `dsh.profile.bundles`。
+**从本地目录**：插件 → 添加插件，选择本目录。
+
+**从 GitHub**：在 **插件 → 添加插件** 里粘贴仓库地址：
+
+```
+https://github.com/Ada-gcf/dsh-session-delete
+```
+
+或在 profile 的 `package.json` 添加 `"@local/dsh-session-delete": "github:Ada-gcf/dsh-session-delete"`，并把 `@local/dsh-session-delete` 加进 `dsh.profile.bundles`。
+
+**在「发现」里浏览安装**：插件 → 发现 → 添加索引来源，填：
+
+```
+https://raw.githubusercontent.com/Ada-gcf/dsh-session-delete/master/market/index.json
+```
+
+> 仓库必须是 Public，别人才能直接装。索引里的版本固定到某个 commit，代码更新后需要同步更新 `market/index.json`。
 
 ## 实现说明
 

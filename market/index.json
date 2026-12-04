@@ -1,0 +1,58 @@
+{
+  "format": 1,
+  "title": {
+    "en": "Ada DSH plugins",
+    "zh": "Ada 的 DSH 插件"
+  },
+  "description": {
+    "en": "Plugins published by Ada-gcf.",
+    "zh": "Ada-gcf 发布的 DSH 插件。"
+  },
+  "metadata": {
+    "categories": {},
+    "labels": {},
+    "sortKeys": {}
+  },
+  "plugins": [
+    {
+      "name": "@local/dsh-session-delete",
+      "title": {
+        "en": "Delete session",
+        "zh": "删除会话"
+      },
+      "description": {
+        "en": "Delete a session together with its local log and projection cache.",
+        "zh": "删除会话并清除本机日志与投影缓存。"
+      },
+      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgd2lkdGg9IjI0IiBoZWlnaHQ9IjI0IiBmaWxsPSJub25lIiBzdHJva2U9ImN1cnJlbnRDb2xvciIgc3Ryb2tlLXdpZHRoPSIxLjYiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+CiAgPHBhdGggZD0iTTQgN2gxNiIgLz4KICA8cGF0aCBkPSJNOSA3VjUuMmMwLS43LjUtMS4yIDEuMi0xLjJoMy42Yy43IDAgMS4yLjUgMS4yIDEuMlY3IiAvPgogIDxwYXRoIGQ9Ik02LjIgN2wuOCAxMS4zYy4xIDEgLjkgMS43IDEuOSAxLjdoNi4yYzEgMCAxLjgtLjcgMS45LTEuN0wxNy44IDciIC8+CiAgPHBhdGggZD0iTTEwIDExdjUuMk0xNCAxMXY1LjIiIC8+Cjwvc3ZnPgo=",
+      "author": "Ada-gcf",
+      "homepage": "https://github.com/Ada-gcf/dsh-session-delete",
+      "repository": {
+        "url": "https://github.com/Ada-gcf/dsh-session-delete"
+      },
+      "metadata": {
+        "keywords": [
+          "session",
+          "delete",
+          "dsh-plugin"
+        ],
+        "labels": [],
+        "sortKeys": {}
+      },
+      "versions": [
+        {
+          "version": "0.2.0",
+          "publishTimestamp": 1796370325,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/Ada-gcf/dsh-session-delete",
+            "commit": "2a01a274c6b064cd5fcb6c717778f3ac0b81bb99"
+          },
+          "engines": {
+            "dsh": ">=0.2.2-rc.5"
+          }
+        }
+      ]
+    }
+  ]
+}
