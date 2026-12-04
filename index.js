@@ -2,21 +2,20 @@
  * Host half of the session-delete bundle.
  *
  * Registers one exact Fetch route on the authenticated `/api` channel and
- * deletes the selected session's own files under the Harness home.
- *
- * The session log directory is `<DSH_HOME>/sessions/<project-key>/<encoded-id>/`,
- * its projection cache is `<DSH_HOME>/storages/session_projcache/sessions/<encoded-id>.json`.
- * Both are addressed by re-implementing the persistence backend's path-segment
- * escape, so an id that needed escaping still resolves to the same directory.
+ * deletes the selected session's own files. The location comes from the Host's
+ * own persistence service (`ctx.sessionPersistence.stat/list`), so a custom
+ * persistence root is honored instead of assuming a fixed data layout. Only
+ * when that service is unavailable or reports nothing does the plugin fall
+ * back to scanning `<DSH_HOME>/sessions`.
  *
  * A Session that is still loaded in this Host process holds its log file open,
- * so Windows refuses to remove it. Those ids are queued in
+ * so the removal may fail; those ids are queued in
  * `<DSH_HOME>/session-delete-pending.json` and swept at the next startup,
  * before any Session is loaded again.
  */
 import { readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 
 /** Stable Cordis plugin name. */
 export const name = 'session-delete'
@@ -38,7 +37,8 @@ const BUSY_CODES = new Set(['EBUSY', 'EPERM', 'EACCES'])
 
 /**
  * Escape one arbitrary string into a single filesystem-safe segment, matching
- * the JSONL persistence backend byte for byte.
+ * the JSONL persistence backend byte for byte. Used only by the fallback scan
+ * and to recognize a session-owned directory.
  * @param {string} raw - session id.
  * @returns {string} the escaped segment.
  */
@@ -97,7 +97,7 @@ function envelope(rpcId, result, status = 200) {
  */
 export async function apply(ctx) {
   const home = (process.env.DSH_HOME ?? '').trim() || join(homedir(), '.dsh')
-  const sessionsRoot = join(home, 'sessions')
+  const fallbackRoot = join(home, 'sessions')
   const cacheRoot = join(home, 'storages', 'session_projcache', 'sessions')
   const pendingFile = join(home, 'session-delete-pending.json')
 
@@ -131,44 +131,112 @@ export async function apply(ctx) {
     }
   }
 
-  /** Delete every persisted artifact of one session id. */
-  async function removeFiles(sessionId) {
-    const encoded = encodeSegment(sessionId)
-    const directories = []
-    let projects = []
+  /**
+   * Turn one backend-reported artifact path into deletion targets. A session
+   * directory named after the id takes the whole directory (all format
+   * generations); anything else contributes only its own file.
+   */
+  async function addLocation(targets, sessionId, locationPath) {
+    if (typeof locationPath !== 'string' || locationPath.length === 0) return
+    let info
     try {
-      projects = await readdir(sessionsRoot, { withFileTypes: true })
+      info = await stat(locationPath)
     } catch {
-      projects = []
+      return
     }
-    for (const project of projects) {
-      if (!project.isDirectory()) continue
-      const candidate = join(sessionsRoot, project.name, encoded)
-      if (await isDirectory(candidate)) directories.push(candidate)
+    if (info.isDirectory()) {
+      targets.directories.add(locationPath)
+      return
     }
-    const cacheFile = join(cacheRoot, `${encoded}.json`)
-    const cacheExists = await isFile(cacheFile)
+    const parent = dirname(locationPath)
+    const encoded = encodeSegment(sessionId)
+    if (basename(parent) === encoded || basename(parent) === sessionId) targets.directories.add(parent)
+    else targets.files.add(locationPath)
+  }
 
-    if (directories.length === 0 && !cacheExists) return undefined
+  /**
+   * Resolve every persisted artifact of one session through the persistence
+   * service, falling back to the default layout scan.
+   * @returns {{ directories: Set<string>, files: Set<string>, cache: boolean }}
+   */
+  async function collectTargets(sessionId) {
+    const targets = { directories: new Set(), files: new Set(), cache: false }
+    const persistence = ctx.get('sessionPersistence')
 
-    const removedDirectories = []
-    for (const directory of directories) {
+    if (persistence !== undefined) {
+      try {
+        const snapshot = await persistence.stat(sessionId)
+        await addLocation(targets, sessionId, snapshot?.location?.path)
+      } catch {
+        // A missing or unmaterialized Session falls through to the list probe.
+      }
+      if (targets.directories.size === 0 && targets.files.size === 0) {
+        try {
+          const snapshots = await persistence.list()
+          for (const snapshot of snapshots) {
+            if (snapshot?.header?.id !== sessionId) continue
+            await addLocation(targets, sessionId, snapshot?.location?.path)
+          }
+        } catch {
+          // Listing is best-effort; the default-layout scan still runs below.
+        }
+      }
+    }
+
+    if (targets.directories.size === 0 && targets.files.size === 0) {
+      const encoded = encodeSegment(sessionId)
+      let projects = []
+      try {
+        projects = await readdir(fallbackRoot, { withFileTypes: true })
+      } catch {
+        projects = []
+      }
+      for (const project of projects) {
+        if (!project.isDirectory()) continue
+        const candidate = join(fallbackRoot, project.name, encoded)
+        if (await isDirectory(candidate)) targets.directories.add(candidate)
+      }
+    }
+
+    const cacheFile = join(cacheRoot, `${encodeSegment(sessionId)}.json`)
+    targets.cache = await isFile(cacheFile)
+    targets.cacheFile = cacheFile
+    return targets
+  }
+
+  /** Delete every target; returns the removed paths and whether the cache went. */
+  async function removeTargets(sessionId, targets) {
+    const removed = []
+    for (const directory of targets.directories) {
       await rm(directory, { recursive: true, force: true })
-      removedDirectories.push(directory)
+      removed.push(directory)
     }
-    if (cacheExists) await rm(cacheFile, { force: true })
-    return { sessionId, removedDirectories, removedCache: cacheExists }
+    for (const file of targets.files) {
+      await rm(file, { force: true })
+      removed.push(file)
+    }
+    if (targets.cache) await rm(targets.cacheFile, { force: true })
+    return removed
+  }
+
+  /** @returns `undefined` when the session has no persisted artifact. */
+  async function removeSessionFiles(sessionId) {
+    const targets = await collectTargets(sessionId)
+    if (targets.directories.size === 0 && targets.files.size === 0 && !targets.cache) return undefined
+    const removed = await removeTargets(sessionId, targets)
+    return { sessionId, removedPaths: removed, removedCache: targets.cache }
   }
 
   // Complete deletions queued by an earlier run before any Session can be
   // opened again in this process.
-  const pending = await readPending()
-  if (pending.length > 0) {
+  async function sweepPending() {
+    const pending = await readPending()
+    if (pending.length === 0) return
     const remaining = []
     for (const id of pending) {
       if (!ID_PATTERN.test(id)) continue
       try {
-        await removeFiles(id)
+        await removeSessionFiles(id)
       } catch (error) {
         if (!BUSY_CODES.has(error?.code)) ctx.logger?.warn?.(`session-delete: retrying ${id} later: ${String(error)}`)
         remaining.push(id)
@@ -177,6 +245,9 @@ export async function apply(ctx) {
     await writePending(remaining)
   }
 
+  // Wait for the persistence service so the startup sweep can resolve custom roots.
+  ctx.inject(['sessionPersistence'], () => { void sweepPending() })
+
   /** Delete now, or queue when this process still holds the log open. */
   async function deleteOrQueue(payload) {
     const sessionId = payload?.sessionId
@@ -184,13 +255,11 @@ export async function apply(ctx) {
       return failed('session-delete/invalid-id', '会话 id 不合法')
     }
 
-    // A loaded Session still owns its writer claim; remove its files only when
-    // this process no longer holds them.
     const sessions = ctx.get('sessions')
     const live = sessions?.get?.(sessionId) !== undefined
 
     if (!live) {
-      const removed = await removeFiles(sessionId)
+      const removed = await removeSessionFiles(sessionId)
       if (removed === undefined) {
         return failed('session-delete/not-found', '找不到该会话的本机数据，可能已经被删除。', { sessionId })
       }
@@ -203,7 +272,7 @@ export async function apply(ctx) {
     // startup sweep queued as the safety net for either case.
     let removed
     try {
-      removed = await removeFiles(sessionId)
+      removed = await removeSessionFiles(sessionId)
     } catch (error) {
       if (!BUSY_CODES.has(error?.code)) throw error
       removed = undefined
